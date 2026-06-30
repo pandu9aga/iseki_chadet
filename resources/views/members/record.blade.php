@@ -48,9 +48,85 @@
 
     .button-container {
         display: flex;
-        justify-content: space-between; /* tombol kiri & kanan */
+        justify-content: space-between;
         align-items: center;
         width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    /* Date filter section */
+    .date-filter-section {
+        margin-bottom: 15px;
+    }
+
+    .date-filter-label {
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    .date-filter-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 30px;
+        padding: 5px 15px;
+        width: 100%;
+        max-width: 300px;
+        gap: 10px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+    }
+
+    .date-filter-container:hover, .date-filter-container:focus-within {
+        background: rgba(255, 255, 255, 0.25);
+        border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    .nav-btn {
+        background: transparent;
+        color: white;
+        border: none;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+        padding: 5px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s, color 0.2s;
+        flex-shrink: 0;
+        outline: none;
+    }
+
+    .nav-btn:hover {
+        transform: scale(1.2);
+        color: #F7418F;
+    }
+    
+    .nav-btn:active {
+        transform: scale(0.9);
+    }
+
+    .date-input-styled {
+        background: transparent;
+        border: none;
+        color: white;
+        font-size: 15px;
+        font-weight: 500;
+        outline: none;
+        text-align: center;
+        flex: 1;
+        cursor: pointer;
+        min-width: 0; /* Important for flex child to not overflow */
+    }
+
+    .date-input-styled::-webkit-calendar-picker-indicator {
+        filter: invert(1);
+        cursor: pointer;
     }
 
     /* Overlay */
@@ -176,29 +252,6 @@
         to { transform: translateY(0); opacity: 1; }
     }
 
-    input[type="date"] {
-        background: rgba(255, 255, 255, 0.2); /* transparan putih */
-        backdrop-filter: blur(10px); /* efek glass */
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        border-radius: 8px;
-        padding: 8px 12px;
-        color: #2b2b2b;
-        font-size: 14px;
-        outline: none;
-        transition: all 0.2s ease-in-out;
-    }
-
-    /* Placeholder dan ikon kalender jadi putih */
-    input[type="date"]::-webkit-calendar-picker-indicator {
-        filter: invert(1); /* membuat ikon jadi putih */
-    }
-
-    /* Saat fokus */
-    input[type="date"]:focus {
-        border-color: rgba(255, 255, 255, 0.7);
-        background: rgba(255, 255, 255, 0.3);
-    }
-
     .badge-ok {
         background-color: #28a745; /* hijau */
         color: white;
@@ -254,6 +307,48 @@
         font-size: 15px;
         letter-spacing: 1px;
     }
+
+    /* Utility classes (standalone, no Bootstrap dependency) */
+    .d-flex { display: flex; }
+    .justify-content-between { justify-content: space-between; }
+    .align-items-center { align-items: center; }
+    .mb-3 { margin-bottom: 1rem; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .content-modal-wrapper {
+            flex-direction: column;
+            height: auto !important;
+        }
+
+        .image-section {
+            max-height: none !important;
+            overflow-y: visible !important;
+            width: 100%;
+        }
+
+        .image-section img {
+            max-width: 100% !important;
+        }
+
+        .custom-modal-content {
+            width: 95% !important;
+            max-width: 95% !important;
+        }
+
+        .button-container {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .button-container .glass {
+            width: 100%;
+        }
+
+        .date-filter-container {
+            max-width: 100%;
+        }
+    }
 </style>
 @endsection
 
@@ -267,22 +362,15 @@
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="text-white">Data Record</h2>
                     </div>
-                    <div>
-                        <div>
-                            Choose Day
-                        </div>
-                        <form class="user" action="{{ route('record.submit') }}" method="GET">
+                    <div class="date-filter-section">
+                        <div class="date-filter-label text-white mb-2">Choose Day</div>
+                        <form action="{{ route('record.submit') }}" method="GET" id="dateForm" class="m-0">
                             @csrf
-                            <span>
-                                <span>
-                                    <input name="Day_Record" type="date" value="{{ $date }}" required>
-                                </span>
-                                <span>
-                                    <button class="glass btn btn-sm" type="submit">
-                                        Apply
-                                    </button>
-                                </span>
-                            </span>
+                            <div class="date-filter-container">
+                                <button type="button" class="nav-btn" onclick="changeDate(-1)" title="Previous day">&#10094;</button>
+                                <input name="Day_Record" type="date" class="date-input-styled" value="{{ $date }}" required onchange="this.form.submit()">
+                                <button type="button" class="nav-btn" onclick="changeDate(1)" title="Next day">&#10095;</button>
+                            </div>
                         </form>
                     </div>
                     <br>
@@ -448,6 +536,18 @@
 <script src="{{ asset('assets/js/jquery.dataTables.min.js') }}"></script>
 
 <script>
+function changeDate(days) {
+    var input = document.querySelector('input[name="Day_Record"]');
+    if (!input || !input.value) return;
+    var d = new Date(input.value + 'T00:00:00');
+    d.setDate(d.getDate() + days);
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    input.value = y + '-' + m + '-' + day;
+    document.getElementById('dateForm').submit();
+}
+
 $(document).ready(function() {
     var table;
 
