@@ -211,14 +211,30 @@ class RecordApiController extends Controller
             ], 500);
         }
 
-        // === UPDATE / INSERT RECORD ===
-        $record = Record::updateOrCreate(
-            [
-                'No_Produksi' => $data['No_Produksi'],
-                'Tgl_Produksi' => $data['Tgl_Produksi'] ?? null
-            ],
-            $data
-        );
+        // === UPDATE / INSERT RECORD (cegah duplikat berdasarkan No_Produksi + Tgl_Produksi) ===
+        $data['No_Produksi'] = trim($data['No_Produksi']);
+        $data['Tgl_Produksi'] = !empty($data['Tgl_Produksi']) ? (int) $data['Tgl_Produksi'] : null;
+
+        $record = DB::transaction(function () use ($data) {
+            $existing = Record::where('No_Produksi', $data['No_Produksi'])
+                ->where('Tgl_Produksi', $data['Tgl_Produksi'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                // Jika ada foto baru, hapus foto lama dari direktori agar tidak menumpuk
+                if (! empty($data['Photo_Ng_Path']) && ! empty($existing->Photo_Ng_Path) && $existing->Photo_Ng_Path !== $data['Photo_Ng_Path']) {
+                    if (Storage::disk('uploads')->exists($existing->Photo_Ng_Path)) {
+                        Storage::disk('uploads')->delete($existing->Photo_Ng_Path);
+                    }
+                }
+
+                $existing->update($data);
+                return $existing;
+            }
+
+            return Record::create($data);
+        });
 
         // === RESPON JSON ===
         return response()->json([
@@ -427,6 +443,7 @@ class RecordApiController extends Controller
         // Validasi input
         $validated = $request->validate([
             'No_Produksi'      => 'required|string|max:255',
+            'Tgl_Produksi' => 'nullable|integer',
             'No_Chasis_Kanban' => 'nullable|string|max:255',
             'No_Chasis_Scan'   => 'nullable|string|max:255',
             'Status_Record'    => 'required|string|max:50',
@@ -441,11 +458,30 @@ class RecordApiController extends Controller
             $validated['Photo_Ng_Path'] = $path;
         }
 
-        // Insert or Update berdasarkan No_Produksi
-        $record = Record::updateOrCreate(
-            ['No_Produksi' => $validated['No_Produksi']], 
-            $validated
-        );
+        // Insert or Update berdasarkan No_Produksi + Tgl_Produksi (cegah duplikat)
+        $validated['No_Produksi'] = trim($validated['No_Produksi']);
+        $validated['Tgl_Produksi'] = !empty($validated['Tgl_Produksi']) ? (int) $validated['Tgl_Produksi'] : null;
+
+        $record = DB::transaction(function () use ($validated) {
+            $existing = Record::where('No_Produksi', $validated['No_Produksi'])
+                ->where('Tgl_Produksi', $validated['Tgl_Produksi'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                // Jika ada foto baru, hapus foto lama dari direktori agar tidak menumpuk
+                if (! empty($validated['Photo_Ng_Path']) && ! empty($existing->Photo_Ng_Path) && $existing->Photo_Ng_Path !== $validated['Photo_Ng_Path']) {
+                    if (Storage::disk('uploads')->exists($existing->Photo_Ng_Path)) {
+                        Storage::disk('uploads')->delete($existing->Photo_Ng_Path);
+                    }
+                }
+
+                $existing->update($validated);
+                return $existing;
+            }
+
+            return Record::create($validated);
+        });
 
         return response()->json([
             'success' => true,
