@@ -79,7 +79,7 @@ class RecordApiControllerOld extends Controller
         // --- PERUBAHAN: Format sequence_no ---
         // Format No_Tractor_Record ke 5 digit dengan leading zero
         // Misal: "6731" -> "06731", "1" -> "00001", "12345" -> "12345"
-        $sequenceNoFormatted = str_pad($request->No_Produksi, 5, '0', STR_PAD_LEFT);
+        $sequenceNoFormatted = (strpos(strtoupper($request->No_Produksi), 'T') !== false || strpos(strtoupper($request->No_Produksi), 'MP') !== false) ? $request->No_Produksi : str_pad($request->No_Produksi, 5, '0', STR_PAD_LEFT);
         $timestamp = $validated['Time']->format('Y-m-d H:i:s');
 
         try {
@@ -152,6 +152,18 @@ class RecordApiControllerOld extends Controller
             $missingPrevious = [];
             for ($i = 1; $i < $position; $i++) {
                 $prevProcess = $ruleSequence[$i] ?? null;
+                
+                // --- PENGECUALIAN UNTUK SHAFT GC ---
+                if ($prevProcess === 'parcom_shaft_gc') {
+                    $dateProduction = $plan->Production_Date_Plan;
+                    if ((int)$dateProduction < 20261030) {
+                        continue;
+                    } elseif ((int)$dateProduction == 20261030 && (int)$sequenceNoFormatted < 7541) {
+                        continue;
+                    }
+                }
+                // -----------------------------------
+
                 if ($prevProcess && !isset($record[$prevProcess])) {
                     $previousProcessesDone = false;
                     $missingPrevious[] = $prevProcess;
@@ -236,7 +248,7 @@ class RecordApiControllerOld extends Controller
             }
 
             $sequenceNo = $request->input('sequence_no');
-            $sequenceNoFormatted = str_pad($sequenceNo, 5, '0', STR_PAD_LEFT);
+            $sequenceNoFormatted = (strpos(strtoupper($sequenceNo), 'T') !== false || strpos(strtoupper($sequenceNo), 'MP') !== false) ? $sequenceNo : str_pad($sequenceNo, 5, '0', STR_PAD_LEFT);
 
             // Log::info("CheckPrerequisites called for sequence: $sequenceNoFormatted");
 

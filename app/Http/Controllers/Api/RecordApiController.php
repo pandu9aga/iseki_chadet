@@ -80,7 +80,7 @@ class RecordApiController extends Controller
         // --- PERUBAHAN: Format sequence_no ---
         // Format No_Tractor_Record ke 5 digit dengan leading zero
         // Misal: "6731" -> "06731", "1" -> "00001", "12345" -> "12345"
-        $sequenceNoFormatted = str_pad($request->No_Produksi, 5, '0', STR_PAD_LEFT);
+        $sequenceNoFormatted = (strpos(strtoupper($request->No_Produksi), 'T') !== false || strpos(strtoupper($request->No_Produksi), 'MP') !== false) ? $request->No_Produksi : str_pad($request->No_Produksi, 5, '0', STR_PAD_LEFT);
         $dateProduction = $data['Tgl_Produksi'] ?? null;
         $timestamp = $validated['Time']->format('Y-m-d H:i:s');
 
@@ -158,6 +158,17 @@ class RecordApiController extends Controller
             $missingPrevious = [];
             for ($i = 1; $i < $position; $i++) {
                 $prevProcess = $ruleSequence[$i] ?? null;
+                
+                // --- PENGECUALIAN UNTUK SHAFT GC ---
+                if ($prevProcess === 'parcom_shaft_gc') {
+                    if ((int)$dateProduction < 20261030) {
+                        continue;
+                    } elseif ((int)$dateProduction == 20261030 && (int)$sequenceNoFormatted < 7541) {
+                        continue;
+                    }
+                }
+                // -----------------------------------
+
                 if ($prevProcess && !isset($record[$prevProcess])) {
                     $previousProcessesDone = false;
                     $missingPrevious[] = $prevProcess;
@@ -165,9 +176,24 @@ class RecordApiController extends Controller
             }
 
             if (!$previousProcessesDone) {
+                $missingStr = implode(', ', $missingPrevious);
+
+                try {
+                    DB::connection('podium')->table('ng_processes')->insert([
+                        'app_name' => 'iseki_chadet',
+                        'sequence_no' => $sequenceNoFormatted,
+                        'current_process' => $processName,
+                        'missing_process' => $missingStr,
+                        'message' => "Proses sebelumnya belum selesai: " . $missingStr,
+                        'created_at' => Carbon::now(),
+                    ]);
+                } catch (\Exception $logEx) {
+                    Log::error('Gagal mencatat ng_processes di iseki_chadet storenew: ' . $logEx->getMessage());
+                }
+
                 return response()->json([
                     'success' => false,
-                    'message' => "Proses sebelumnya belum selesai: " . implode(', ', $missingPrevious)
+                    'message' => "Proses sebelumnya belum selesai: " . $missingStr
                 ], 400);
             }
 
@@ -262,7 +288,7 @@ class RecordApiController extends Controller
             }
 
             $sequenceNo = $request->input('sequence_no');
-            $sequenceNoFormatted = str_pad($sequenceNo, 5, '0', STR_PAD_LEFT);
+            $sequenceNoFormatted = (strpos(strtoupper($sequenceNo), 'T') !== false || strpos(strtoupper($sequenceNo), 'MP') !== false) ? $sequenceNo : str_pad($sequenceNo, 5, '0', STR_PAD_LEFT);
             $dateProduction = $request->input('date_production');
 
             // Log::info("CheckPrerequisites called for sequence: $sequenceNoFormatted");
@@ -390,6 +416,16 @@ class RecordApiController extends Controller
                 $indexStr = (string)$i;
                 $prevProcess = $ruleSequence[$indexStr] ?? null;
                 if ($prevProcess) {
+                    // --- PENGECUALIAN UNTUK SHAFT GC ---
+                    if ($prevProcess === 'parcom_shaft_gc') {
+                        if ((int)$dateProduction < 20261030) {
+                            continue;
+                        } elseif ((int)$dateProduction == 20261030 && (int)$sequenceNoFormatted < 7541) {
+                            continue;
+                        }
+                    }
+                    // -----------------------------------
+
                     $processStatus = $record[$prevProcess] ?? null;
                     // Log::info("Checking process '$prevProcess' at index $i, status: " . ($processStatus ?? 'NULL'));
                     if ($processStatus === null || $processStatus === "belum" || $processStatus === "") {
@@ -413,9 +449,24 @@ class RecordApiController extends Controller
                 ]);
             } else {
                 // Log::info("Prerequisites NOT met for sequence $sequenceNoFormatted. Missing: " . implode(', ', $missingPrevious));
+                $missingStr = implode(', ', $missingPrevious);
+
+                try {
+                    DB::connection('podium')->table('ng_processes')->insert([
+                        'app_name' => 'iseki_chadet',
+                        'sequence_no' => $sequenceNoFormatted,
+                        'current_process' => $targetProcessName,
+                        'missing_process' => $missingStr,
+                        'message' => "Proses sebelumnya belum selesai: " . $missingStr,
+                        'created_at' => Carbon::now(),
+                    ]);
+                } catch (\Exception $logEx) {
+                    Log::error('Gagal mencatat ng_processes di iseki_chadet checkPrerequisites: ' . $logEx->getMessage());
+                }
+
                 return response()->json([
                     'success' => false,
-                    'message' => "Proses sebelumnya belum selesai: " . implode(', ', $missingPrevious),
+                    'message' => "Proses sebelumnya belum selesai: " . $missingStr,
                     'prerequisites_met' => false,
                     'all_prerequisites_done' => false,
                     'missing_processes' => $missingPrevious
